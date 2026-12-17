@@ -289,6 +289,8 @@ Adjust keys to match your client schema; the server binary and env vars stay the
 | `get_card` | Single card details **with attachments** (PR links, files) |
 | `list_attachments` | Attachments on a card (GitHub PR links, URLs, uploads) |
 | `list_card_members` | Members assigned to a card (id, username, full name) |
+| `add_card_member` | Assign a member to a card (`member`: id, username or `me`) |
+| `remove_card_member` | Unassign a member from a card (`member`: id, username or `me`) |
 | `create_card` | New card in a list |
 | `update_card` | Update name, description, due date, labels, archive |
 | `move_card` | Move card to another list |

@@ -24,6 +24,11 @@ type cardIDInput struct {
 	CardID string `json:"card_id" jsonschema:"Trello card id"`
 }
 
+type cardMemberInput struct {
+	CardID string `json:"card_id" jsonschema:"Trello card id"`
+	Member string `json:"member" jsonschema:"Member id, username (with or without @), or 'me' for the authenticated user"`
+}
+
 type createCardInput struct {
 	BoardID  string   `json:"board_id" jsonschema:"Trello board id"`
 	ListID   string   `json:"list_id" jsonschema:"Trello list id"`
@@ -215,6 +220,20 @@ func registerTools(server *mcp.Server, client *TrelloClient) {
 		}
 
 		return jsonResult(members)
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "add_card_member",
+		Description: "Assign a member to an allowed-board card (add to the card's Members). Returns the card members after the change",
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in cardMemberInput) (*mcp.CallToolResult, any, error) {
+		return changeCardMember(client, in, client.AddCardMember)
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name:        "remove_card_member",
+		Description: "Unassign a member from an allowed-board card (remove from the card's Members). Returns the card members after the change",
+	}, func(_ context.Context, _ *mcp.CallToolRequest, in cardMemberInput) (*mcp.CallToolResult, any, error) {
+		return changeCardMember(client, in, client.RemoveCardMember)
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -622,6 +641,47 @@ func registerOnboardingTools(server *mcp.Server, client *TrelloClient) {
 			"env_override":      "TRELLO_ALLOWED_BOARD_IDS=" + strings.Join(unique, ","),
 		})
 	})
+}
+
+// changeCardMember resolves the member, applies the change, and returns the card members.
+func changeCardMember(
+	client *TrelloClient,
+	in cardMemberInput,
+	change func(cardID, memberID string) error,
+) (*mcp.CallToolResult, any, error) {
+	if err := ensureOnboardingComplete(client.cfg); err != nil {
+		return nil, nil, err
+	}
+
+	if _, err := ensureCardBoardAccess(client, in.CardID); err != nil {
+		return nil, nil, err
+	}
+
+	ref := strings.TrimPrefix(strings.TrimSpace(in.Member), "@")
+
+	if ref == "" {
+		return nil, nil, fmt.Errorf("member is required (id, username, or 'me')")
+	}
+
+	member, err := client.GetMember(ref)
+
+	if err != nil {
+		return nil, nil, fmt.Errorf("member %q not found: %w", ref, err)
+	}
+
+	err = change(in.CardID, member.ID)
+
+	if err != nil {
+		return nil, nil, err
+	}
+
+	members, err := client.ListCardMembers(in.CardID)
+
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return jsonResult(members)
 }
 
 func jsonResult(data any) (*mcp.CallToolResult, any, error) {

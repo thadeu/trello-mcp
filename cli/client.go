@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -215,6 +216,36 @@ func (c *TrelloClient) ListCardMembers(cardID string) ([]TrelloMember, error) {
 	}, &members)
 
 	return members, err
+}
+
+// GetMember resolves a member by id, username, or "me".
+func (c *TrelloClient) GetMember(idOrUsername string) (*TrelloMember, error) {
+	var member TrelloMember
+
+	err := c.request(http.MethodGet, "/members/"+url.PathEscape(idOrUsername), map[string]string{
+		"fields": "id,username,fullName",
+	}, &member)
+
+	return &member, err
+}
+
+// AddCardMember is idempotent: a member already on the card is not an error.
+func (c *TrelloClient) AddCardMember(cardID, memberID string) error {
+	err := c.request(http.MethodPost, "/cards/"+cardID+"/idMembers", map[string]string{
+		"value": memberID,
+	}, nil)
+
+	var apiErr *TrelloAPIError
+
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusBadRequest && strings.Contains(apiErr.Message, "already on the card") {
+		return nil
+	}
+
+	return err
+}
+
+func (c *TrelloClient) RemoveCardMember(cardID, memberID string) error {
+	return c.request(http.MethodDelete, "/cards/"+cardID+"/idMembers/"+url.PathEscape(memberID), nil, nil)
 }
 
 func (c *TrelloClient) ListChecklists(cardID string) ([]TrelloChecklist, error) {
